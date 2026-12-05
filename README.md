@@ -32,6 +32,8 @@ Serve the repository root with any static HTTP server, then open the site on And
 ## Current implementation
 - Mobile-first camera preview with explicit start/stop controls.
 - Front/rear camera switching and local browser capability diagnostics.
+- Live camera diagnostics showing browser-reported resolution, frame rate, and selected camera direction.
+- Approximate face-detection update rate displayed during an active session; this is a runtime diagnostic, not a face-swap performance claim.
 - Browser-local face detection using MediaPipe Face Detection; a tracking box and facial keypoints are drawn over the preview.
 - Camera frames are processed in the browser and are not sent to this repository or an application server by this starter build.
 - Face reference image selection is only a local preview; it is not used to replace a face.
