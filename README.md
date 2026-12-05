@@ -27,5 +27,18 @@ Serve the repository root with any static HTTP server, then open the site on And
 5. Validate on the target Android phone.
 6. Produce a signed Android package and publish release artifacts.
 
+## Current implementation
+- Mobile-first camera preview with explicit start/stop controls.
+- Browser-local face detection using MediaPipe Face Detection; a tracking box and facial keypoints are drawn over the preview.
+- Camera frames are processed in the browser and are not sent to this repository or an application server by this starter build.
+- Face reference image selection is only a local preview; it is not used to replace a face.
+
+## Remaining work
+- Integrate and validate a properly licensed face-replacement model suitable for the target Android device.
+- Implement real-time compositing and measure frame rate, latency, battery use, and device temperature.
+- Add a genuine video-call transport layer before describing the app as a video-calling product.
+- Add authorized voice features only after the face pipeline is stable.
+- Test on physical Android devices and package a signed Android app.
+
 ## Status
-The repository is a starter scaffold, not a completed face-swap application.
+The camera and local face-detection preview are implemented. Real-time face replacement, voice cloning, video calling, and an Android APK are not implemented yet.
