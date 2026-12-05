@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#10131d"><meta name="description" content="Busywallet AI Face Swap — private, consent-first camera workspace.">
+<meta name="theme-color" content="#10131d"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><meta name="description" content="Busywallet AI Face Swap — private, consent-first camera workspace.">
 <title>Busywallet AI Face Swap</title>
 <style>
 :root{color-scheme:dark;--bg:#0d1018;--panel:#171c29;--line:#293246;--text:#f4f6fb;--muted:#a7b0c2;--accent:#8b7cff;--good:#45c99a}
@@ -25,7 +25,7 @@ footer{color:#7f899d;font-size:12px;text-align:center;padding:24px 15px 35px}
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="logo">B</div><span>Busywallet <span style="color:#aaa3ff">AI</span></span></div><span class="pill">EARLY BUILD</span></header>
+<header><div class="brand"><div class="logo">B</div><span>Busywallet <span style="color:#aaa3ff">AI</span></span></div><span class="pill">INSTALLABLE PREVIEW</span></header>
 <main>
 <section class="intro"><h1>Video call studio</h1><p>Your camera workspace. Start with a camera preview; AI processing is not connected yet.</p></section>
 <div class="grid">
@@ -36,7 +36,7 @@ footer{color:#7f899d;font-size:12px;text-align:center;padding:24px 15px 35px}
   <div class="placeholder" id="placeholder"><div class="camicon">◉</div><strong>Ready when you are</strong><div class="small">Allow camera access when your browser asks.</div></div>
   <div class="live" id="liveTag">PREVIEW OFF</div>
  </div></div>
- <div class="controls"><button class="btn primary" id="start">Start Camera</button><button class="btn" id="stop" disabled>Stop Camera</button></div>
+ <div class="controls"><button class="btn primary" id="start">Start Camera</button><button class="btn" id="stop" disabled>Stop Camera</button><button class="btn" id="install" hidden>Install App</button></div>
  <p class="note" id="notice" role="status">Preview only: no face replacement, voice cloning, recording, or calling is active in this build.</p>
 </section>
 <aside class="card side">
@@ -59,6 +59,6 @@ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',w
 catch(e){statusText.textContent=e.name==='NotAllowedError'?'Camera permission denied':'Could not start camera';notice.textContent=e.name==='NotAllowedError'?'Allow camera access in your browser settings, then try again.':(e.message||'Camera could not be started. Check that another app is not using it.');}
 });
 stop.addEventListener('click',()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;setState(false);notice.textContent='Camera stopped. No video was recorded or uploaded.'});
-window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
+window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});\nlet installPrompt=null;const installButton=document.getElementById('install');window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;installButton.hidden=false});installButton.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
