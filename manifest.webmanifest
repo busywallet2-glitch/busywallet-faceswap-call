@@ -1,0 +1,19 @@
+{
+  "name": "Busywallet AI Face Swap",
+  "short_name": "Busywallet AI",
+  "description": "Consent-first camera workspace.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1018",
+  "theme_color": "#10131d",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
