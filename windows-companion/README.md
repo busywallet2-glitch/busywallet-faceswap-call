@@ -1,39 +1,49 @@
-# Busywallet Windows companion — scaffold
+# Busywallet Windows face engine (prototype)
 
-This is only a local health-check service. It does **not** run Deep-Live-Cam,
-load a model, accept camera frames, or perform face replacement.
+This is a first functional **classical landmark-warp** face replacement engine.
+It aligns a reference face to a live frame using facial landmarks, warps the
+reference triangles onto the live face, and blends the result. It is not a
+generative identity model; quality can vary with pose, lighting, occlusion,
+and camera angle.
 
-## Requirements
+## Install and run (Windows 10/11)
 
-- Windows 10/11
-- Python 3.10 or newer
-
-## Start
-
-1. Install Python from https://www.python.org/downloads/windows/ if needed.
+1. Install Python 3.11 (64-bit): https://www.python.org/downloads/windows/
 2. Open PowerShell in this folder.
 3. Run:
 
 ```powershell
-py .\server.py
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python server.py
 ```
 
-4. Keep the PowerShell window open while testing the web app.
-5. Open the Busywallet web app in the browser. The engine status should change
-   to "Windows service detected; inference not ready".
+On first use, the engine downloads Google's MediaPipe Face Landmarker model
+to this folder as `face_landmarker.task`. The model card lists Apache 2.0:
+https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf
+The MediaPipe code is also Apache 2.0. Keep the license and notices with
+redistributed copies.
 
-The service binds only to 127.0.0.1 and allows browser health checks only from
-the published GitHub Pages origin. It does not accept or store image/video data.
+The server listens only on 127.0.0.1:8765 and allows the published GitHub Pages
+origin. It processes frames in memory and does not write camera/reference
+images to disk. Session tokens expire after 30 minutes. Stop the server with
+Ctrl+C.
 
-## Not implemented yet
+## Endpoints
 
-- Face-swap inference
-- Model download or model weights
-- Frame processing endpoints
-- OBS Virtual Camera
-- Calling, streaming, or voice features
+- GET /health — health and engine status.
+- POST /session — JSON { "consent": true, "reference": "<base64 image>" }.
+- POST /frame — JSON { "frame": "<base64 JPEG>" }, header
+  `X-Busywallet-Token: <session token>`.
+- POST /session/stop — stop the active session, same token header.
 
-Before adding inference, select a model/runtime with documented permission for
-the intended commercial use and redistribution. The service must then add
-authentication, strict input validation, resource limits, and explicit consent
-checks before processing any image or video.
+## Important limitations
+
+- This is a prototype, not production-hardened.
+- One active session per local service.
+- Classic landmark warping is not equivalent to neural face reenactment.
+- No voice cloning, recording, calling, or OBS virtual camera.
+- The Android browser currently has no on-device swap backend.
+- Only process images of people who explicitly consent to this use.
