@@ -201,9 +201,10 @@ class Handler(BaseHTTPRequestHandler):
             "version": "0.2.0-classic-warp",
             "ready": True,
             "inferenceReady": ready,
-            "modelLicenseVerified": True,
+            "landmarkModelLicense": "Apache-2.0",
             "engine": "MediaPipe landmarks + OpenCV triangle warp",
-            "modelLicense": "Apache-2.0",
+            "neuralSwapModelAvailable": False,
+            "notice": "Apache-2.0 applies to the MediaPipe landmark model; this prototype uses classical image warping and includes no licensed neural identity-swap weights.",
             "licenseUrl": LICENSE_URL,
         })
 
@@ -230,8 +231,11 @@ class Handler(BaseHTTPRequestHandler):
 
             supplied = self.headers.get("X-Busywallet-Token", "")
             with _lock:
+                expired = bool(_session["token"]) and time.time() >= _session["expires"]
+                if expired:
+                    _session.update(token=None, reference=None, expires=0)
                 valid = bool(_session["token"]) and secrets.compare_digest(supplied, _session["token"]) and time.time() < _session["expires"]
-                reference = _session["reference"]
+                reference = _session["reference"] if valid else None
             if not valid:
                 self.respond(401, {"error": "Session expired. Start the session again."})
                 return
