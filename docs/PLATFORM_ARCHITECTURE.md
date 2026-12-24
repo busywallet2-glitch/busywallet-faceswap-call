@@ -2,7 +2,7 @@
 
 ## Product goal
 
-Keep one Busywallet AI interface across Android and Windows while using a platform-appropriate local inference engine. The current GitHub Pages app remains a camera-preview and face-detection starter; this document does not claim that face replacement is implemented.
+Keep one Busywallet AI interface across Android and Windows while using a platform-appropriate local inference engine. The GitHub Pages app remains the shared camera interface. A first Windows-only classical landmark-warp face-swap prototype is now in the repository; Android inference remains separate and unfinished.
 
 ## Platform adapters
 
@@ -49,19 +49,19 @@ Before implementing a production inference adapter, record the exact model name,
 
 ## Release stages
 
-1. Stable responsive camera preview and local face detection (current starter scope).
-2. Select and legally clear a model for the intended use.
-3. Implement and test the Windows local inference adapter.
-4. Implement an Android-compatible on-device adapter; test on real Android devices.
-5. Add optional OBS output and video-call integrations only after local processing is reliable.
-6. Package, sign, and test the Windows installer and Android application.
+1. Stable responsive camera preview and local face detection (implemented).
+2. Windows classic landmark-warp prototype and local frame transport (implemented; device testing pending).
+3. Measure Windows quality, latency, and stability on real hardware; harden local service security.
+4. Implement an Android-compatible on-device adapter and test on real Android devices.
+5. Evaluate a separately licensed neural model if higher-fidelity identity transfer is required.
+6. Add optional OBS output and video-call integrations only after local processing is reliable.
+7. Package, sign, and test the Windows installer and Android application.
 
 ## Current status
 
 - Shared web UI: present.
-- Android browser camera preview: present, subject to HTTPS and device/browser support.
-- Windows browser camera preview: present, subject to HTTPS and browser support.
-- Real face replacement: not implemented.
-- Windows local inference service: not implemented.
-- Android on-device inference adapter: not implemented.
+- Android browser camera preview: present; actual Android face-swap inference is not implemented.
+- Windows browser camera preview: present.
+- Windows local landmark-warp face-swap prototype: implemented in `windows-companion/`; requires setup and hardware testing.
+- Neural/generative face replacement: not implemented.
 - OBS / video-call transport: not implemented.
