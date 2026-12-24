@@ -24,7 +24,7 @@ from scipy.spatial import Delaunay
 HOST = "127.0.0.1"
 PORT = 8765
 ALLOWED_ORIGIN = "https://busywallet2-glitch.github.io"
-MAX_BODY = 5 * 1024 * 1024
+MAX_BODY = 12 * 1024 * 1024
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/face_landmarker/"
     "face_landmarker/float16/1/face_landmarker.task"
@@ -123,7 +123,7 @@ def swap_face(reference, target):
     h, w = target.shape[:2]
     ref_hull_indices = cv2.convexHull(ref_points, returnPoints=False).flatten()
     dst_hull = dst_points[ref_hull_indices]
-    triangulation = Delaunay(dst_points)
+    triangulation = Delaunay(dst_points, qhull_options="QJ")
     warped = target.copy()
 
     for simplex in triangulation.simplices:
