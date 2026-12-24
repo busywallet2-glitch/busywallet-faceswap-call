@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: busywallet-ai-cloud-api
+    runtime: python
+    plan: free
+    rootDir: cloud-api
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ORIGIN
+        value: https://busywallet2-glitch.github.io
+      - key: FACE_SWAP_PROVIDER
+        value: disabled
