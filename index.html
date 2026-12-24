@@ -67,13 +67,13 @@ function stopCurrentStream(){if(stream)stream.getTracks().forEach(t=>{t.onended=
 function watchCameraTrack(){const track=stream?.getVideoTracks?.()[0];if(track)track.onended=()=>{stopFaceDetection();stopCurrentStream();setState(false);notice.textContent='The camera connection ended. Start the camera again to resume.'}}
 function updateDeviceSupport(){const secure=window.isSecureContext;const gpu=!!navigator.gpu;const rtc=!!window.RTCPeerConnection;const support=document.getElementById('deviceSupport'),hint=document.getElementById('deviceHint');support.textContent=(secure?'Secure context':'HTTPS required')+' · '+(gpu?'WebGPU available':'WebGPU unavailable')+' · '+(rtc?'WebRTC available':'WebRTC unavailable');hint.textContent='WebGPU is a possible acceleration path, not proof that a compatible swap model will run. WebRTC support does not mean a call server or calling feature is connected.';}
 updateDeviceSupport();
-const consent=document.getElementById('consent'),faceFile=document.getElementById('faceFile'),facePreview=document.getElementById('facePreview'),faceHint=document.getElementById('faceHint'),clearFace=document.getElementById('clearFace');let faceUrl=null;
+const consent=document.getElementById('consent'),faceFile=document.getElementById('faceFile'),facePreview=document.getElementById('facePreview'),faceHint=document.getElementById('faceHint'),clearFace=document.getElementById('clearFace');let faceUrl=null,selectedReferenceFile=null;
 let engineApi=null,enginePlatform='other',engineConnected=false,engineToken=null,engineLoop=false,frameBusy=false;
 const swapOutput=document.getElementById('swapOutput'),swapCtx=swapOutput.getContext('2d'),startSwap=document.getElementById('startSwap'),stopSwapButton=document.getElementById('stopSwap');
-function syncSwapControls(){const ready=enginePlatform==='windows'&&engineConnected&&!!stream&&!!faceFile.files?.[0]&&consent.checked;startSwap.disabled=!ready||!!engineToken;stopSwapButton.disabled=!engineToken;}
+function syncSwapControls(){const ready=enginePlatform==='windows'&&engineConnected&&!!stream&&!!selectedReferenceFile&&consent.checked;startSwap.disabled=!ready||!!engineToken;stopSwapButton.disabled=!engineToken;}
 consent.addEventListener('change',()=>{faceFile.disabled=!consent.checked;if(!consent.checked)clearReference();faceHint.textContent=consent.checked?'Permission confirmed. Choose a JPG, PNG, or WebP image (max 8 MB) for a local preview only.':'Confirm permission above to enable a local reference-image preview. No image is uploaded or processed.'});
-function clearReference(){if(faceUrl)URL.revokeObjectURL(faceUrl);faceUrl=null;faceFile.value='';facePreview.removeAttribute('src');facePreview.hidden=true;clearFace.disabled=true;syncSwapControls()}
-faceFile.addEventListener('change',()=>{const file=faceFile.files?.[0];if(!file)return;if(!consent.checked){faceHint.textContent='Confirm permission before selecting a reference.';faceFile.value='';return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){faceHint.textContent='Choose a JPG, PNG, or WebP image under 8 MB.';faceFile.value='';return}clearReference();faceUrl=URL.createObjectURL(file);facePreview.src=faceUrl;facePreview.hidden=false;clearFace.disabled=false;faceHint.textContent='Local reference preview loaded. It is not sent to a server until you start a consented Windows face-swap session.';syncSwapControls()});
+function clearReference(){if(faceUrl)URL.revokeObjectURL(faceUrl);faceUrl=null;selectedReferenceFile=null;faceFile.value='';facePreview.removeAttribute('src');facePreview.hidden=true;clearFace.disabled=true;syncSwapControls()}
+faceFile.addEventListener('change',()=>{const file=faceFile.files?.[0];if(!file)return;if(!consent.checked){faceHint.textContent='Confirm permission before selecting a reference.';faceFile.value='';return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){faceHint.textContent='Choose a JPG, PNG, or WebP image under 8 MB.';faceFile.value='';return}clearReference();selectedReferenceFile=file;faceUrl=URL.createObjectURL(file);facePreview.src=faceUrl;facePreview.hidden=false;clearFace.disabled=false;faceHint.textContent='Local reference preview loaded. It is not sent to a server until you start a consented Windows face-swap session.';syncSwapControls()});
 clearFace.addEventListener('click',clearReference);
 window.addEventListener('pagehide',()=>{if(faceUrl)URL.revokeObjectURL(faceUrl)});
 function updateCameraDetails(){const el=document.getElementById('cameraDetails');if(!stream){el.textContent='No camera active';return}const track=stream.getVideoTracks()[0],settings=track?.getSettings?.()||{};const parts=[];if(settings.width&&settings.height)parts.push(settings.width+' × '+settings.height);if(settings.frameRate)parts.push(Math.round(settings.frameRate)+' fps');if(settings.facingMode)parts.push(settings.facingMode==='user'?'Front camera':settings.facingMode==='environment'?'Rear camera':settings.facingMode);el.textContent=parts.length?parts.join(' · '):'Camera active; details unavailable'}
@@ -156,11 +156,11 @@ async function processSwapLoop(){
   }
 }
 startSwap.addEventListener('click',async()=>{
-  if(!engineApi||enginePlatform!=='windows'||!engineConnected||!stream||!faceFile.files?.[0]||!consent.checked)return;
+  if(!engineApi||enginePlatform!=='windows'||!engineConnected||!stream||!selectedReferenceFile||!consent.checked)return;
   startSwap.disabled=true;
   notice.textContent='Starting local face engine. First launch may download the facial-landmark model; wait for it to finish…';
   try{
-    const reference=await fileAsDataUrl(faceFile.files[0]);
+    const reference=await fileAsDataUrl(selectedReferenceFile);
     engineToken=await engineApi.startWindowsSession(reference,consent.checked);
     engineLoop=true;
     swapOutput.hidden=false;
