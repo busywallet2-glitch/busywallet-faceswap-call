@@ -34,6 +34,10 @@ The companion binds to 127.0.0.1:8765. It downloads the MediaPipe Face Landmarke
 | OBS virtual camera and live calls | Not implemented |
 | Native Windows installer / Android APK | Not implemented |
 
+## Commercial engine evaluation
+
+See [commercial engine options and licensing gates](docs/COMMERCIAL_ENGINE_OPTIONS.md) before selecting a neural face-swap provider or enabling paid access.
+
 ## Licensing and consent
 
 The current prototype uses the MediaPipe Face Landmarker model, whose model card identifies Apache License 2.0. Preserve the required licence and notices when redistributing the model/runtime. See the [MediaPipe model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf).
