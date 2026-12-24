@@ -1,22 +1,31 @@
-name: Windows engine syntax check
+name: Windows engine checks
 
 on:
   push:
     paths:
       - "windows-companion/**/*.py"
+      - "windows-companion/requirements.txt"
       - ".github/workflows/windows-engine-check.yml"
   pull_request:
     paths:
       - "windows-companion/**/*.py"
+      - "windows-companion/requirements.txt"
       - ".github/workflows/windows-engine-check.yml"
 
 jobs:
-  python-syntax:
+  python-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install engine dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r windows-companion/requirements.txt
       - name: Compile engine files
-        run: python -m py_compile windows-companion/server.py windows-companion/face_swap.py
+        run: python -m py_compile windows-companion/server.py windows-companion/face_swap.py windows-companion/test_face_swap.py
+      - name: Run image-processing tests
+        working-directory: windows-companion
+        run: python -m unittest -v test_face_swap.py
