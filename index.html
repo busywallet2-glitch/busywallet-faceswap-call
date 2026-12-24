@@ -47,7 +47,7 @@ footer{color:#7f899d;font-size:12px;text-align:center;padding:24px 15px 35px}
  <div class="field"><div class="label">Active camera details</div><div class="value" id="cameraDetails">No camera active</div><div class="small">Reported by your browser after camera permission is granted.</div></div>
  <div class="field"><div class="label">Face detection</div><div class="value state" id="detectionState">Not started</div><div class="small" id="detectionHint">Local face detection will start with the camera. No frames are uploaded.</div><div class="small" id="detectionPerf">Detection rate: waiting</div></div>
  <div class="field"><div class="label">Device capabilities</div><div class="value" id="deviceSupport">Checking browser support…</div><div class="small" id="deviceHint">Checks run locally and do not access or upload camera frames.</div></div>
- <div class="field"><div class="label">AI face swap</div><div class="value state">Not connected</div><div class="small">A compatible, properly licensed model and real-time inference pipeline are still required.</div></div>
+ <div class="field"><div class="label">AI face-swap engine</div><div class="value state" id="engineState">Checking platform…</div><div class="small" id="engineHint">The app will check for the optional Windows companion service. No camera frames are sent during this check.</div></div>
  <div class="field"><div class="label">Face reference image</div><input id="faceFile" type="file" accept="image/jpeg,image/png,image/webp" disabled style="display:block;max-width:100%;margin:8px 0;color:var(--muted);font-size:12px"><div class="small" id="faceHint">Confirm permission above to enable a local reference-image preview. No image is uploaded or processed.</div><img id="facePreview" alt="Selected face reference preview" hidden style="width:100%;max-height:180px;object-fit:contain;border:1px solid var(--line);border-radius:10px;margin-top:10px"><button class="btn" id="clearFace" type="button" disabled style="margin-top:9px">Clear reference</button></div>
  <div class="field"><div class="label">Voice features</div><div class="value state">Not connected</div><div class="small">Voice features must be limited to voices you own or have explicit permission to use.</div></div>
  <label class="check"><input type="checkbox" id="consent"> I confirm I have permission to use any face or voice I later add to this session.</label>
@@ -83,6 +83,33 @@ catch(e){statusText.textContent=e.name==='NotAllowedError'?'Camera permission de
 switchCamera.addEventListener('click',async()=>{if(!stream)return;const previous=cameraFacingMode;cameraFacingMode=previous==='user'?'environment':'user';stopFaceDetection();stopCurrentStream();try{stream=await getCameraStream();watchCameraTrack();video.srcObject=stream;await video.play();updateCameraDetails();await loadFaceDetector();detectionActive=true;runFaceDetection();notice.textContent='Switched to '+(cameraFacingMode==='user'?'front':'rear')+' camera. Face detection remains local to this browser.'}catch(err){cameraFacingMode=previous;statusText.textContent='Camera switch failed';notice.textContent='Could not switch camera: '+err.message+'. Restart the camera and try again.';setState(false);stopCurrentStream()}});
 stop.addEventListener('click',()=>{stopFaceDetection();stopCurrentStream();setState(false);notice.textContent='Camera stopped. No video was recorded or uploaded.'});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){ctx.clearRect(0,0,overlay.width,overlay.height)}else if(detectionActive){lastDetection=0;runFaceDetection()}});\nwindow.addEventListener('resize',()=>{if(overlay.width&&overlay.height)ctx.clearRect(0,0,overlay.width,overlay.height)});\nwindow.addEventListener('pagehide',()=>{stopFaceDetection();if(stream)stream.getTracks().forEach(t=>{t.onended=null;t.stop()})});
+import('./engine-adapter.js').then(async ({getCapabilities,connectWindowsEngine})=>{
+  const state=document.getElementById('engineState');
+  const hint=document.getElementById('engineHint');
+  const caps=getCapabilities();
+  if(caps.platform==='android'){
+    state.textContent='Android browser detected';
+    hint.textContent='Camera preview and face detection are available. A compatible, licensed on-device Android inference engine is still required for actual face replacement.';
+  } else if(caps.platform==='windows'){
+    state.textContent='Checking Windows companion…';
+    const result=await connectWindowsEngine();
+    if(result.connected){
+      state.textContent=result.inferenceReady?'Windows service detected':'Windows service detected; inference not ready';
+      hint.textContent=result.modelLicenseVerified?'Service health check passed. Model readiness and licensing still need independent verification.':'Service responded, but model licensing is not verified. Face replacement remains disabled.';
+    } else {
+      state.textContent='Windows companion not detected';
+      hint.textContent='The Windows companion service is not installed or reachable. The camera preview can still run; face replacement is not active.';
+    }
+  } else {
+    state.textContent='Browser preview mode';
+    hint.textContent='This device can use the camera preview. A supported local inference engine is not connected.';
+  }
+}).catch(()=>{
+  const state=document.getElementById('engineState');
+  const hint=document.getElementById('engineHint');
+  state.textContent='Engine adapter unavailable';
+  hint.textContent='Reload the app after checking that engine-adapter.js is present in the repository.';
+});
 let installPrompt=null;const installButton=document.getElementById('install');window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;installButton.hidden=false});installButton.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
