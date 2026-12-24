@@ -35,10 +35,11 @@ footer{color:#7f899d;font-size:12px;text-align:center;padding:24px 15px 35px}
  <div class="stage"><div class="screen">
   <video id="preview" autoplay muted playsinline></video>
   <canvas id="faceOverlay" aria-hidden="true"></canvas>
+  <canvas id="swapOutput" aria-label="Processed face-swap preview" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></canvas>
   <div class="placeholder" id="placeholder"><div class="camicon">◉</div><strong>Ready when you are</strong><div class="small">Allow camera access when your browser asks.</div></div>
   <div class="live" id="liveTag">PREVIEW OFF</div>
  </div></div>
- <div class="controls"><button class="btn primary" id="start">Start Camera</button><button class="btn" id="stop" disabled>Stop Camera</button><button class="btn" id="switchCamera" disabled>Switch camera</button><button class="btn" id="install" hidden>Install App</button></div>
+ <div class="controls"><button class="btn primary" id="start">Start Camera</button><button class="btn" id="stop" disabled>Stop Camera</button><button class="btn" id="switchCamera" disabled>Switch camera</button><button class="btn primary" id="startSwap" disabled>Start Face Swap</button><button class="btn" id="stopSwap" disabled>Stop Face Swap</button><button class="btn" id="install" hidden>Install App</button></div>
  <p class="note" id="notice" role="status">Preview only: no face replacement, voice cloning, recording, or calling is active in this build.</p>
 </section>
 <aside class="card side">
@@ -67,13 +68,16 @@ function watchCameraTrack(){const track=stream?.getVideoTracks?.()[0];if(track)t
 function updateDeviceSupport(){const secure=window.isSecureContext;const gpu=!!navigator.gpu;const rtc=!!window.RTCPeerConnection;const support=document.getElementById('deviceSupport'),hint=document.getElementById('deviceHint');support.textContent=(secure?'Secure context':'HTTPS required')+' · '+(gpu?'WebGPU available':'WebGPU unavailable')+' · '+(rtc?'WebRTC available':'WebRTC unavailable');hint.textContent='WebGPU is a possible acceleration path, not proof that a compatible swap model will run. WebRTC support does not mean a call server or calling feature is connected.';}
 updateDeviceSupport();
 const consent=document.getElementById('consent'),faceFile=document.getElementById('faceFile'),facePreview=document.getElementById('facePreview'),faceHint=document.getElementById('faceHint'),clearFace=document.getElementById('clearFace');let faceUrl=null;
+let engineApi=null,enginePlatform='other',engineConnected=false,engineToken=null,engineLoop=false,frameBusy=false;
+const swapOutput=document.getElementById('swapOutput'),swapCtx=swapOutput.getContext('2d'),startSwap=document.getElementById('startSwap'),stopSwapButton=document.getElementById('stopSwap');
+function syncSwapControls(){const ready=enginePlatform==='windows'&&engineConnected&&!!stream&&!!faceFile.files?.[0]&&consent.checked;startSwap.disabled=!ready||!!engineToken;stopSwapButton.disabled=!engineToken;}
 consent.addEventListener('change',()=>{faceFile.disabled=!consent.checked;if(!consent.checked)clearReference();faceHint.textContent=consent.checked?'Permission confirmed. Choose a JPG, PNG, or WebP image (max 8 MB) for a local preview only.':'Confirm permission above to enable a local reference-image preview. No image is uploaded or processed.'});
-function clearReference(){if(faceUrl)URL.revokeObjectURL(faceUrl);faceUrl=null;faceFile.value='';facePreview.removeAttribute('src');facePreview.hidden=true;clearFace.disabled=true}
-faceFile.addEventListener('change',()=>{const file=faceFile.files?.[0];if(!file)return;if(!consent.checked){faceHint.textContent='Confirm permission before selecting a reference.';faceFile.value='';return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){faceHint.textContent='Choose a JPG, PNG, or WebP image under 8 MB.';faceFile.value='';return}clearReference();faceUrl=URL.createObjectURL(file);facePreview.src=faceUrl;facePreview.hidden=false;clearFace.disabled=false;faceHint.textContent='Local reference preview loaded. It is not sent to a server and is not being used for face swapping.'});
+function clearReference(){if(faceUrl)URL.revokeObjectURL(faceUrl);faceUrl=null;faceFile.value='';facePreview.removeAttribute('src');facePreview.hidden=true;clearFace.disabled=true;syncSwapControls()}
+faceFile.addEventListener('change',()=>{const file=faceFile.files?.[0];if(!file)return;if(!consent.checked){faceHint.textContent='Confirm permission before selecting a reference.';faceFile.value='';return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){faceHint.textContent='Choose a JPG, PNG, or WebP image under 8 MB.';faceFile.value='';return}clearReference();faceUrl=URL.createObjectURL(file);facePreview.src=faceUrl;facePreview.hidden=false;clearFace.disabled=false;faceHint.textContent='Local reference preview loaded. It is not sent to a server until you start a consented Windows face-swap session.';syncSwapControls()});
 clearFace.addEventListener('click',clearReference);
 window.addEventListener('pagehide',()=>{if(faceUrl)URL.revokeObjectURL(faceUrl)});
 function updateCameraDetails(){const el=document.getElementById('cameraDetails');if(!stream){el.textContent='No camera active';return}const track=stream.getVideoTracks()[0],settings=track?.getSettings?.()||{};const parts=[];if(settings.width&&settings.height)parts.push(settings.width+' × '+settings.height);if(settings.frameRate)parts.push(Math.round(settings.frameRate)+' fps');if(settings.facingMode)parts.push(settings.facingMode==='user'?'Front camera':settings.facingMode==='environment'?'Rear camera':settings.facingMode);el.textContent=parts.length?parts.join(' · '):'Camera active; details unavailable'}
-function setState(on){video.style.display=on?'block':'none';placeholder.style.display=on?'none':'block';start.disabled=on;stop.disabled=!on;switchCamera.disabled=!on;cameraState.textContent=on?'Camera on':'Camera off';statusText.textContent=on?'Camera preview active':'Waiting for permission';liveTag.textContent=on?'PREVIEW LIVE':'PREVIEW OFF';liveTag.classList.toggle('on',on);updateCameraDetails()}
+function setState(on){video.style.display=on?'block':'none';syncSwapControls();placeholder.style.display=on?'none':'block';start.disabled=on;stop.disabled=!on;switchCamera.disabled=!on;cameraState.textContent=on?'Camera on':'Camera off';statusText.textContent=on?'Camera preview active':'Waiting for permission';liveTag.textContent=on?'PREVIEW LIVE':'PREVIEW OFF';liveTag.classList.toggle('on',on);updateCameraDetails()}
 async function loadFaceDetector(){if(faceDetector)return faceDetector;if(!window.FaceDetection){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4/face_detection.js';script.onload=resolve;script.onerror=()=>reject(new Error('Face detection library could not load. Check your internet connection.'));document.head.appendChild(script)})}if(!window.FaceDetection)throw new Error('Face detection library is unavailable.');faceDetector=new FaceDetection({locateFile:file=>'https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4/'+file});faceDetector.setOptions({model:'short',minDetectionConfidence:0.6});faceDetector.onResults(results=>{const w=overlay.clientWidth,h=overlay.clientHeight,dpr=window.devicePixelRatio||1;if(overlay.width!==Math.round(w*dpr)||overlay.height!==Math.round(h*dpr)){overlay.width=Math.round(w*dpr);overlay.height=Math.round(h*dpr)}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return;const scale=Math.max(w/vw,h/vh),drawW=vw*scale,drawH=vh*scale,offX=(w-drawW)/2,offY=(h-drawH)/2;const detections=results.detections||[];detectionFrames++;const now=performance.now();if(!detectionWindowStart)detectionWindowStart=now;if(now-detectionWindowStart>=2000){const fps=Math.round(detectionFrames*1000/(now-detectionWindowStart));detectionPerf.textContent='Detection rate: about '+fps+' updates/sec';detectionFrames=0;detectionWindowStart=now}if(!detections.length){detectionState.textContent='No face detected';detectionHint.textContent='Keep your face visible and well lit. Detection runs locally in this browser.';return}detectionState.textContent=detections.length+' face'+(detections.length===1?'':'s')+' detected';detectionHint.textContent='Live face tracking is active. Video frames are processed in this browser only.';detections.forEach(d=>{const b=d.locationData.relativeBoundingBox,x=offX+b.xMin*vw*scale,y=offY+b.yMin*vh*scale,bw=b.width*vw*scale,bh=b.height*vh*scale;ctx.strokeStyle='#45e0ad';ctx.lineWidth=3;ctx.shadowColor='#45e0ad';ctx.shadowBlur=10;ctx.strokeRect(x,y,bw,bh);ctx.shadowBlur=0;const points=d.locationData.relativeKeypoints||[];points.forEach((p,i)=>{const px=offX+p.x*vw*scale,py=offY+p.y*vh*scale;ctx.beginPath();ctx.arc(px,py,i===2?9:4,0,Math.PI*2);ctx.fillStyle=i===2?'#42f5c5':'#ffffff';ctx.shadowColor=i===2?'#42f5c5':'transparent';ctx.shadowBlur=i===2?18:4;ctx.fill();ctx.shadowBlur=0;if(i===2){ctx.beginPath();ctx.arc(px,py,15,0,Math.PI*2);ctx.strokeStyle='#42f5c5';ctx.lineWidth=2;ctx.stroke()}})})});await faceDetector.initialize();return faceDetector}
 async function runFaceDetection(){if(!detectionActive||!faceDetector)return;if(document.hidden){requestAnimationFrame(runFaceDetection);return}if(video.readyState<2){requestAnimationFrame(runFaceDetection);return}if(!detectionBusy&&performance.now()-lastDetection>150){detectionBusy=true;lastDetection=performance.now();try{await faceDetector.send({image:video})}catch(e){detectionHint.textContent='Face detection paused: '+e.message;detectionActive=false}finally{detectionBusy=false}}if(detectionActive)requestAnimationFrame(runFaceDetection)}
 function stopFaceDetection(){detectionActive=false;ctx.clearRect(0,0,overlay.width,overlay.height);detectionState.textContent='Not started';detectionHint.textContent='Local face detection will start with the camera. No frames are uploaded.';detectionPerf.textContent='Detection rate: waiting';detectionFrames=0;detectionWindowStart=0}
@@ -81,38 +85,99 @@ start.addEventListener('click',async()=>{if(!navigator.mediaDevices?.getUserMedi
 try{stream=await getCameraStream();watchCameraTrack();video.srcObject=stream;await video.play();setState(true);updateCameraDetails();notice.textContent='Camera preview is active. Face detection is loading; face replacement is not enabled.';try{await loadFaceDetector();detectionActive=true;runFaceDetection()}catch(err){detectionState.textContent='Unavailable';detectionHint.textContent=err.message;notice.textContent='Camera is working, but face detection could not load. Check your internet connection and reload.'}}
 catch(e){statusText.textContent=e.name==='NotAllowedError'?'Camera permission denied':'Could not start camera';notice.textContent=e.name==='NotAllowedError'?'Allow camera access in your browser settings, then try again.':(e.message||'Camera could not be started. Check that another app is not using it.');}
 });
-switchCamera.addEventListener('click',async()=>{if(!stream)return;const previous=cameraFacingMode;cameraFacingMode=previous==='user'?'environment':'user';stopFaceDetection();stopCurrentStream();try{stream=await getCameraStream();watchCameraTrack();video.srcObject=stream;await video.play();updateCameraDetails();await loadFaceDetector();detectionActive=true;runFaceDetection();notice.textContent='Switched to '+(cameraFacingMode==='user'?'front':'rear')+' camera. Face detection remains local to this browser.'}catch(err){cameraFacingMode=previous;statusText.textContent='Camera switch failed';notice.textContent='Could not switch camera: '+err.message+'. Restart the camera and try again.';setState(false);stopCurrentStream()}});
-stop.addEventListener('click',()=>{stopFaceDetection();stopCurrentStream();setState(false);notice.textContent='Camera stopped. No video was recorded or uploaded.'});
+switchCamera.addEventListener('click',async()=>{if(!stream)return;await stopSwap();const previous=cameraFacingMode;cameraFacingMode=previous==='user'?'environment':'user';stopFaceDetection();stopCurrentStream();try{stream=await getCameraStream();watchCameraTrack();video.srcObject=stream;await video.play();updateCameraDetails();await loadFaceDetector();detectionActive=true;runFaceDetection();notice.textContent='Switched to '+(cameraFacingMode==='user'?'front':'rear')+' camera. Face detection remains local to this browser.'}catch(err){cameraFacingMode=previous;statusText.textContent='Camera switch failed';notice.textContent='Could not switch camera: '+err.message+'. Restart the camera and try again.';setState(false);stopCurrentStream()}});
+stop.addEventListener('click',()=>{stopSwap();stopFaceDetection();stopCurrentStream();setState(false);notice.textContent='Camera stopped. No video was recorded or uploaded.'});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){ctx.clearRect(0,0,overlay.width,overlay.height)}else if(detectionActive){lastDetection=0;runFaceDetection()}});
 window.addEventListener('resize',()=>{if(overlay.width&&overlay.height)ctx.clearRect(0,0,overlay.width,overlay.height)});
 window.addEventListener('pagehide',()=>{stopFaceDetection();if(stream)stream.getTracks().forEach(t=>{t.onended=null;t.stop()})});
-import('./engine-adapter.js').then(async ({getCapabilities,connectWindowsEngine})=>{
-  const state=document.getElementById('engineState');
-  const hint=document.getElementById('engineHint');
-  const caps=getCapabilities();
+import('./engine-adapter.js').then(async api=>{
+  engineApi=api;
+  const caps=api.getCapabilities();
+  enginePlatform=caps.platform;
+  const state=document.getElementById('engineState'),hint=document.getElementById('engineHint');
   if(caps.platform==='android'){
     state.textContent='Android browser detected';
-    hint.textContent='Camera preview and face detection are available. A compatible, licensed on-device Android inference engine is still required for actual face replacement.';
+    hint.textContent='Camera and face detection work here. The Android on-device swap engine is not yet implemented; the working swap prototype is currently Windows-only.';
   } else if(caps.platform==='windows'){
     state.textContent='Checking Windows companion…';
-    const result=await connectWindowsEngine();
+    const result=await api.connectWindowsEngine();
+    engineConnected=result.connected;
     if(result.connected){
-      state.textContent=result.inferenceReady?'Windows service detected':'Windows service detected; inference not ready';
-      hint.textContent=result.modelLicenseVerified?'Service health check passed. Model readiness and licensing still need independent verification.':'Service responded, but model licensing is not verified. Face replacement remains disabled.';
+      state.textContent='Windows face engine detected';
+      hint.textContent='Engine: '+result.engine+'. Select a reference image, start the camera, then tap Start Face Swap. The first session downloads the landmark model.';
     } else {
-      state.textContent='Windows companion not detected';
-      hint.textContent='The Windows companion service is not installed or reachable. The camera preview can still run; face replacement is not active.';
+      state.textContent='Windows engine not detected';
+      hint.textContent='Install and run windows-companion/server.py on this PC. The camera preview still works without it.';
     }
   } else {
     state.textContent='Browser preview mode';
-    hint.textContent='This device can use the camera preview. A supported local inference engine is not connected.';
+    hint.textContent='The Windows companion is not available on this device. Android and Windows inference are separate platform builds.';
   }
+  syncSwapControls();
 }).catch(()=>{
-  const state=document.getElementById('engineState');
-  const hint=document.getElementById('engineHint');
-  state.textContent='Engine adapter unavailable';
-  hint.textContent='Reload the app after checking that engine-adapter.js is present in the repository.';
+  document.getElementById('engineState').textContent='Engine adapter unavailable';
+  document.getElementById('engineHint').textContent='Reload the app after checking engine-adapter.js is present.';
 });
+
+function fileAsDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read the reference image.'));reader.readAsDataURL(file)})}
+function waitForImage(src){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Could not display the processed frame.'));img.src=src})}
+async function stopSwap(){
+  engineLoop=false;
+  const token=engineToken;
+  engineToken=null;
+  if(token&&engineApi)await engineApi.stopWindowsSession(token);
+  swapOutput.hidden=true;
+  video.style.display=stream?'block':'none';
+  stopSwapButton.disabled=true;
+  syncSwapControls();
+  if(token)notice.textContent='Face swap stopped. The local session token was closed.';
+}
+async function processSwapLoop(){
+  if(!engineLoop||!engineToken||!stream||frameBusy)return;
+  frameBusy=true;
+  try{
+    const w=640,h=Math.max(240,Math.round(640*(video.videoHeight/video.videoWidth||0.75)));
+    const frameCanvas=processSwapLoop.canvas||(processSwapLoop.canvas=document.createElement('canvas'));
+    frameCanvas.width=w;frameCanvas.height=h;
+    frameCanvas.getContext('2d').drawImage(video,0,0,w,h);
+    const frameData=frameCanvas.toDataURL('image/jpeg',0.68);
+    const result=await engineApi.processWindowsFrame(frameData,engineToken);
+    const img=await waitForImage('data:image/jpeg;base64,'+result.frame);
+    if(engineLoop){
+      if(swapOutput.width!==img.width||swapOutput.height!==img.height){swapOutput.width=img.width;swapOutput.height=img.height}
+      swapCtx.drawImage(img,0,0,swapOutput.width,swapOutput.height);
+    }
+  }catch(error){
+    notice.textContent='Face-swap processing stopped: '+error.message;
+    await stopSwap();
+  }finally{
+    frameBusy=false;
+    if(engineLoop)setTimeout(processSwapLoop,180);
+  }
+}
+startSwap.addEventListener('click',async()=>{
+  if(!engineApi||enginePlatform!=='windows'||!engineConnected||!stream||!faceFile.files?.[0]||!consent.checked)return;
+  startSwap.disabled=true;
+  notice.textContent='Starting local face engine. First launch may download the facial-landmark model; wait for it to finish…';
+  try{
+    const reference=await fileAsDataUrl(faceFile.files[0]);
+    engineToken=await engineApi.startWindowsSession(reference,consent.checked);
+    engineLoop=true;
+    swapOutput.hidden=false;
+    swapOutput.width=640;swapOutput.height=480;
+    video.style.display='none';
+    stopSwapButton.disabled=false;
+    notice.textContent='Face swap is running locally on this Windows PC. Processing speed depends on its CPU/GPU.';
+    processSwapLoop();
+  }catch(error){
+    engineToken=null;
+    notice.textContent='Could not start face swap: '+error.message;
+    swapOutput.hidden=true;
+    video.style.display=stream?'block':'none';
+    syncSwapControls();
+  }
+});
+stopSwapButton.addEventListener('click',stopSwap);
 let installPrompt=null;const installButton=document.getElementById('install');window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;installButton.hidden=false});installButton.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
