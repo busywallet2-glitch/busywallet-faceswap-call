@@ -32,6 +32,8 @@ MODEL_URL = (
 MODEL_PATH = Path(__file__).with_name("face_landmarker.task")
 LICENSE_URL = "https://www.apache.org/licenses/LICENSE-2.0"
 _lock = threading.RLock()
+# Serialize shared MediaPipe inference and session transitions across HTTP threads.
+_inference_lock = threading.Lock()
 _session = {"token": None, "reference": None, "expires": 0}
 _landmarker = None
 
@@ -219,39 +221,48 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(403, {"error": "Explicit consent is required."})
                     return
                 reference = decode_image(payload.get("reference"))
-                # Load the landmark model and validate the reference at session start.
-                if landmarks(reference) is None:
-                    self.respond(422, {"error": "No face found in the reference image."})
-                    return
-                token = secrets.token_urlsafe(32)
-                with _lock:
-                    _session.update(token=token, reference=reference, expires=time.time()+1800)
+                # Serialize model access and session replacement with frame processing.
+                with _inference_lock:
+                    if landmarks(reference) is None:
+                        self.respond(422, {"error": "No face found in the reference image."})
+                        return
+                    token = secrets.token_urlsafe(32)
+                    with _lock:
+                        _session.update(token=token, reference=reference, expires=time.time()+1800)
                 self.respond(200, {"ok": True, "token": token, "engine": "classic-landmark-warp"})
                 return
 
             supplied = self.headers.get("X-Busywallet-Token", "")
-            with _lock:
-                expired = bool(_session["token"]) and time.time() >= _session["expires"]
-                if expired:
-                    _session.update(token=None, reference=None, expires=0)
-                valid = bool(_session["token"]) and secrets.compare_digest(supplied, _session["token"]) and time.time() < _session["expires"]
-                reference = _session["reference"] if valid else None
-            if not valid:
-                self.respond(401, {"error": "Session expired. Start the session again."})
-                return
-
             if self.path == "/frame":
                 frame = decode_image(payload.get("frame"))
-                output = swap_face(reference, frame)
-                ok, encoded = cv2.imencode(".jpg", output, [cv2.IMWRITE_JPEG_QUALITY, 82])
-                if not ok:
-                    raise ValueError("Could not encode processed frame.")
+                # Keep token validation and inference together so Stop cannot return
+                # while an accepted frame is still being processed.
+                with _inference_lock:
+                    with _lock:
+                        expired = bool(_session["token"]) and time.time() >= _session["expires"]
+                        if expired:
+                            _session.update(token=None, reference=None, expires=0)
+                        valid = bool(_session["token"]) and secrets.compare_digest(supplied, _session["token"]) and time.time() < _session["expires"]
+                        reference = _session["reference"] if valid else None
+                    if not valid:
+                        self.respond(401, {"error": "Session expired. Start the session again."})
+                        return
+                    output = swap_face(reference, frame)
+                    ok, encoded = cv2.imencode(".jpg", output, [cv2.IMWRITE_JPEG_QUALITY, 82])
+                    if not ok:
+                        raise ValueError("Could not encode processed frame.")
                 self.respond(200, {"frame": base64.b64encode(encoded).decode("ascii")})
                 return
 
             if self.path == "/session/stop":
-                with _lock:
-                    _session.update(token=None, reference=None, expires=0)
+                with _inference_lock:
+                    with _lock:
+                        valid = bool(_session["token"]) and secrets.compare_digest(supplied, _session["token"]) and time.time() < _session["expires"]
+                        if valid:
+                            _session.update(token=None, reference=None, expires=0)
+                if not valid:
+                    self.respond(401, {"error": "Session expired. Start the session again."})
+                    return
                 self.respond(200, {"ok": True})
                 return
             self.respond(404, {"error": "Unknown endpoint."})
