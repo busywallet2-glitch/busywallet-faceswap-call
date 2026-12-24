@@ -43,3 +43,7 @@ See [commercial engine options and licensing gates](docs/COMMERCIAL_ENGINE_OPTIO
 The current prototype uses the MediaPipe Face Landmarker model, whose model card identifies Apache License 2.0. Preserve the required licence and notices when redistributing the model/runtime. See the [MediaPipe model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf).
 
 Do not bundle Deep-Live-Cam/InsightFace model weights such as Inswapper without verifying separate model-weight rights. Only process a person's likeness when you have their explicit permission. The local companion is an early prototype and needs further security, performance, and compatibility testing before public release.
+
+## Android-first cloud API scaffold
+
+A Render Blueprint and minimal FastAPI service now exist in [cloud-api](cloud-api/README.md). The service is deliberately disabled for media processing: it exposes health/capability checks but returns HTTP 503 for face-swap requests until provider integration, user authentication, consent enforcement, privacy controls, and cost limits are implemented. See [render.yaml](render.yaml) to deploy the scaffold.
